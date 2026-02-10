@@ -1,0 +1,247 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
+  LineChart, Line, AreaChart, Area 
+} from 'recharts';
+import { Info, Calculator, TrendingUp, DollarSign, Layers } from 'lucide-react';
+
+const App = () => {
+  // State for variables
+  const [platformCount, setPlatformCount] = useState(3);
+  const [avgPlatformUsage, setAvgPlatformUsage] = useState(0.4); // Probability a user is on any given platform
+  const [budgetBase, setBudgetBase] = useState(10000);
+
+  // Mathematical Calculations
+  const calculations = useMemo(() => {
+    // 1. Fragmentation Score (F)
+    // We model this as the probability that a user is active on > 1 platform simultaneously
+    // Using a Binomial Distribution approach for simplification: P(X > 1)
+    
+    const n = platformCount;
+    const p = avgPlatformUsage;
+    
+    const probZero = Math.pow(1 - p, n);
+    const probOne = n * p * Math.pow(1 - p, n - 1);
+    const probAtLeastOne = 1 - probZero;
+    
+    // Fragmentation Score: The likelihood of being in multiple places (overlap)
+    // Normalized as P(X > 1 | X >= 1) -> Given they are consuming content, how likely is it fragmented?
+    const fragmentationScore = probAtLeastOne > 0 
+      ? (1 - probZero - probOne) / probAtLeastOne 
+      : 0;
+
+    // 2. Effective Reach Efficiency
+    const efficiency = 1 - (fragmentationScore * 0.5);
+
+    // 3. Budget Multiplier
+    const budgetMultiplier = 1 + (fragmentationScore * (n / 2));
+    const totalBudget = budgetBase * budgetMultiplier;
+
+    // Data for charts
+    const chartData = Array.from({ length: n + 1 }, (_, k) => {
+      const combinations = (n, k) => {
+        const factorial = (num) => {
+          if (num <= 1) return 1;
+          return num * factorial(num - 1);
+        };
+        return factorial(n) / (factorial(k) * factorial(n - k));
+      };
+
+      const probability = combinations(n, k) * Math.pow(p, k) * Math.pow(1 - p, n - k);
+      return {
+        platforms: k,
+        probability: parseFloat((probability * 100).toFixed(1)),
+      };
+    });
+
+    return {
+      fragmentationScore,
+      probAtLeastOne,
+      efficiency,
+      budgetMultiplier,
+      totalBudget,
+      chartData
+    };
+  }, [platformCount, avgPlatformUsage, budgetBase]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-8 font-sans">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <header className="mb-10 text-center">
+          <h1 className="text-4xl font-extrabold tracking-tight text-slate-800 mb-4">
+            Audience Fragmentation Analysis
+          </h1>
+          <p className="text-lg text-slate-600 max-w-2xl mx-auto">
+            Quantifying the likelihood of multi-platform consumption and its impact on your media strategy.
+          </p>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          
+          {/* Controls Panel */}
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-fit">
+            <h2 className="flex items-center text-xl font-bold mb-6 gap-2">
+              <Calculator className="text-blue-600" size={24} />
+              Model Parameters
+            </h2>
+            
+            <div className="space-y-8">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Number of Platforms ($n$): <span className="text-blue-600 font-bold">{platformCount}</span>
+                </label>
+                <input 
+                  type="range" min="1" max="10" step="1" 
+                  value={platformCount} 
+                  onChange={(e) => setPlatformCount(parseInt(e.target.value))}
+                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                />
+                <p className="text-xs text-slate-400 mt-1 italic">The total channels where your content exists.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Avg. Platform Engagement Prob. ($p$): <span className="text-blue-600 font-bold">{(avgPlatformUsage * 100).toFixed(0)}%</span>
+                </label>
+                <input 
+                  type="range" min="0.05" max="0.95" step="0.05" 
+                  value={avgPlatformUsage} 
+                  onChange={(e) => setAvgPlatformUsage(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                />
+                <p className="text-xs text-slate-400 mt-1 italic">Likelihood a user is active on any specific platform.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Base Budget ($B_{"base"}$): <span className="text-blue-600 font-bold">${budgetBase.toLocaleString()}</span>
+                </label>
+                <input 
+                  type="range" min="1000" max="100000" step="1000" 
+                  value={budgetBase} 
+                  onChange={(e) => setBudgetBase(parseInt(e.target.value))}
+                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                />
+              </div>
+            </div>
+
+            <div className="mt-8 p-4 bg-blue-50 rounded-xl border border-blue-100">
+              <h3 className="text-sm font-semibold text-blue-800 mb-2 flex items-center gap-1">
+                <Info size={16} /> Key Formula
+              </h3>
+              <div className="text-sm font-mono text-blue-900 bg-white p-2 rounded border border-blue-200">
+                {"$F = \\frac{P(X > 1)}{P(X \\geq 1)}$"}
+              </div>
+              <p className="text-xs text-blue-700 mt-2">
+                $F$ is the probability that a user is on multiple platforms, given they are consuming your content.
+              </p>
+            </div>
+          </div>
+
+          {/* Visualization & Results */}
+          <div className="lg:col-span-2 space-y-8">
+            
+            {/* KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <p className="text-slate-500 text-sm font-medium uppercase tracking-wider">Fragmentation Score</p>
+                <p className="text-3xl font-black text-blue-600">{(calculations.fragmentationScore * 100).toFixed(1)}%</p>
+                <div className="mt-2 w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                  <div 
+                    className="bg-blue-600 h-full transition-all duration-500" 
+                    style={{ width: `${calculations.fragmentationScore * 100}%` }}
+                  ></div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <p className="text-slate-500 text-sm font-medium uppercase tracking-wider">Budget Multiplier</p>
+                <p className="text-3xl font-black text-emerald-600">{calculations.budgetMultiplier.toFixed(2)}x</p>
+                <p className="text-xs text-slate-400 mt-1">Due to cross-platform noise</p>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <p className="text-slate-500 text-sm font-medium uppercase tracking-wider">Req. Distribution</p>
+                <p className="text-3xl font-black text-orange-600">${calculations.totalBudget.toLocaleString()}</p>
+                <p className="text-xs text-slate-400 mt-1">Adjusted for {platformCount} touchpoints</p>
+              </div>
+            </div>
+
+            {/* Distribution Chart */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <Layers className="text-slate-600" size={20} />
+                Platform Overlap Probability
+              </h3>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={calculations.chartData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <XAxis 
+                      dataKey="platforms" 
+                      label={{ value: 'Number of Simultaneous Platforms', position: 'insideBottom', offset: -5 }}
+                    />
+                    <YAxis label={{ value: 'Prob (%)', angle: -90, position: 'insideLeft' }} />
+                    <Tooltip 
+                      cursor={{fill: '#f8fafc'}}
+                      contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}}
+                    />
+                    <Bar 
+                      dataKey="probability" 
+                      fill="#3b82f6" 
+                      radius={[6, 6, 0, 0]}
+                      name="Likelihood (%)"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-sm text-slate-500 mt-4 italic text-center">
+                This shows the probability of a user being on exactly $k$ platforms at once.
+              </p>
+            </div>
+
+            {/* Narrative Explanation */}
+            <div className="bg-slate-800 text-white p-8 rounded-2xl shadow-xl">
+              <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <TrendingUp className="text-blue-400" size={24} />
+                Strategic Impact
+              </h3>
+              <div className="space-y-4 text-slate-300">
+                <p>
+                  With a Fragmentation Score of <span className="text-blue-400 font-bold">{(calculations.fragmentationScore * 100).toFixed(1)}%</span>, 
+                  your audience is highly likely to be encountered on multiple devices or apps simultaneously (e.g., browsing a tablet while watching a CTV).
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                  <div className="bg-slate-700/50 p-4 rounded-xl border border-slate-600">
+                    <h4 className="text-white font-semibold mb-2 flex items-center gap-2">
+                      <DollarSign size={16} className="text-emerald-400" /> Budget Dilution
+                    </h4>
+                    <p className="text-sm">
+                      Because attention is split, each dollar spent on a single platform has a reduced marginal impact. You need to spend <span className="text-emerald-400 font-bold">{(calculations.budgetMultiplier * 100 - 100).toFixed(0)}% more</span> to maintain historical resonance levels.
+                    </p>
+                  </div>
+                  <div className="bg-slate-700/50 p-4 rounded-xl border border-slate-600">
+                    <h4 className="text-white font-semibold mb-2 flex items-center gap-2">
+                      <Layers size={16} className="text-orange-400" /> Touchpoint Saturation
+                    </h4>
+                    <p className="text-sm">
+                      To reach a fragmented user effectively, you must increase frequency across all <span className="text-orange-400 font-bold">{platformCount}</span> channels to ensure the message "sticks" during the cross-platform switch.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+        
+        <footer className="mt-12 text-center text-slate-400 text-sm pb-8">
+          <p>Model based on Binomial Probability Overlap Strategy</p>
+        </footer>
+      </div>
+    </div>
+  );
+};
+
+export default App;
